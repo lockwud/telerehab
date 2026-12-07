@@ -38,7 +38,6 @@ RUN apt-get $APT_OPTS update \
       > /etc/apt/sources.list.d/jitsi-stable.list \
  && printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d \
  && chmod +x /usr/sbin/policy-rc.d \
- && echo "127.0.0.1 meet.jitsi" >> /etc/hosts \
  && echo "jitsi-meet jitsi-meet/hostname string meet.jitsi" | debconf-set-selections \
  && echo "jitsi-videobridge jitsi-videobridge/jvb-hostname string meet.jitsi" | debconf-set-selections \
  && echo "jitsi-videobridge2 jitsi-videobridge/jvb-hostname string meet.jitsi" | debconf-set-selections
