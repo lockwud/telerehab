@@ -32,10 +32,6 @@ RUN apt-get $APT_OPTS update \
  && apt-get $APT_OPTS install -y --no-install-recommends \
       ca-certificates curl gnupg supervisor python3 procps tzdata \
       nginx-full lua5.4 \
- && curl -fsSL --retry 5 https://prosody.im/files/prosody-debian-packages.key \
-      -o /usr/share/keyrings/prosody-debian-packages.key \
- && echo "deb [signed-by=/usr/share/keyrings/prosody-debian-packages.key] https://packages.prosody.im/debian bookworm main" \
-      > /etc/apt/sources.list.d/prosody.list \
  && curl -fsSL --retry 5 https://download.jitsi.org/jitsi-key.gpg.key \
       | gpg --dearmor -o /usr/share/keyrings/jitsi-keyring.gpg \
  && echo "deb [signed-by=/usr/share/keyrings/jitsi-keyring.gpg] https://download.jitsi.org stable/" \
@@ -43,7 +39,9 @@ RUN apt-get $APT_OPTS update \
  && printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d \
  && chmod +x /usr/sbin/policy-rc.d \
  && echo "127.0.0.1 meet.jitsi" >> /etc/hosts \
- && echo "jitsi-meet jitsi-meet/hostname string meet.jitsi" | debconf-set-selections
+ && echo "jitsi-meet jitsi-meet/hostname string meet.jitsi" | debconf-set-selections \
+ && echo "jitsi-videobridge jitsi-videobridge/jvb-hostname string meet.jitsi" | debconf-set-selections \
+ && echo "jitsi-videobridge2 jitsi-videobridge/jvb-hostname string meet.jitsi" | debconf-set-selections
 
 RUN apt-get $APT_OPTS update \
  && apt-get $APT_OPTS install -y --no-install-recommends jitsi-meet \
