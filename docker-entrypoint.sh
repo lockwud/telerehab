@@ -15,7 +15,11 @@ port = os.environ["PORT"]
 # --- nginx: serve plain HTTP on $PORT under the public DOMAIN -------------
 site = pathlib.Path("/etc/nginx/sites-enabled/meet.jitsi.conf")
 text = site.resolve().read_text()
-text = text.replace("listen 443 ssl;", f"listen {port};")
+# IPv6 listeners are dropped outright: Render forwards IPv4 HTTP only, and
+# a leftover `listen [::]:443 ssl;` without a certificate stops nginx.
+text = re.sub(r"^\s*listen\s+\[::\]:443\s+ssl[^;]*;\s*$", "", text, flags=re.M)
+text = re.sub(r"^\s*listen\s+\[::\]:80;\s*$", "", text, flags=re.M)
+text = re.sub(r"listen\s+443\s+ssl[^;]*;", f"listen {port};", text)
 text = text.replace("listen 80;", "listen 8080;")
 text = re.sub(r"^\s*ssl_certificate.*$", "", text, flags=re.M)
 text = re.sub(r"^\s*ssl_trusted_certificate.*$", "", text, flags=re.M)
