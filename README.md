@@ -58,10 +58,19 @@ Also note: Jitsi needs to stay awake. Render's free web services sleep when
 idle — use a paid always-on plan for the web service at minimum, or sessions
 will stall while it wakes.
 
-Deploy:
+Deploy — use the **Blueprint** flow, not a plain Web Service:
 
-1. In Render: **New + → Blueprint**, select this repo. Render reads
-   `render.yaml` and creates the four services in one region.
+> ⚠️ Do **not** create this with **New + → Web Service** (Docker runtime):
+> that path makes Render look for a `Dockerfile` in the repo root and fails
+> with `failed to read dockerfile: open Dockerfile: no such file or
+> directory`. This repo has no Dockerfile by design — the blueprint pulls
+> the four official prebuilt Jitsi images (`runtime: image`), so nothing is
+> built. If you already created such a service, delete it first.
+
+1. In Render: **New + → Blueprint**, select this repo (`lockwud/telerehab`,
+   branch `main`). Render reads `render.yaml`, prompts for the env values
+   in the shared group (see below), and creates the four services in one
+   region. No other deploy settings are needed.
 2. When prompted, set `DOMAIN` to the web service's `*.onrender.com` host
    (or a custom domain you attach to the web service) — same value everywhere
    it's prompted.
