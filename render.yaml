@@ -1,0 +1,140 @@
+# GetMyNeuroCare self-hosted Jitsi on Render (experimental — see README).
+#
+# Render forwards public traffic to ONE HTTP port per web service and has no
+# public UDP, while Jitsi media normally needs UDP 10000 to the videobridge.
+# This blueprint therefore enables colibri-websocket transport so media can
+# fall back to TCP/WebSocket through the web service. Test a real two-device
+# call after deploying; if audio/video do not flow, use the VPS
+# docker-compose.yml path instead (the backend points at either host with
+# the same JITSI_BASE_URL env var).
+#
+# All services must stay in ONE region for the private network between them.
+
+envVarGroups:
+  - name: gmnc-jitsi-shared
+    envVars:
+      # Same value on every service: the public hostname served by the web
+      # service, e.g. gmnc-jitsi-web.onrender.com or your custom domain.
+      - key: DOMAIN
+        sync: false
+      # Hex passwords: generate with `openssl rand -hex 16`. They must match
+      # across prosody/jicofo/jvb — that is why they live in one group.
+      - key: XMPP_PASSWORD
+        sync: false
+      - key: XMPP_AUTH_PASSWORD
+        sync: false
+      - key: JICOFO_AUTH_PASSWORD
+        sync: false
+      - key: JVB_AUTH_PASSWORD
+        sync: false
+
+services:
+  - type: web
+    name: gmnc-jitsi-web
+    runtime: image
+    image:
+      url: docker.io/jitsi/web:stable
+    region: frankfurt
+    plan: 1c-2g
+    healthCheckPath: /
+    envVars:
+      - fromGroup: gmnc-jitsi-shared
+      - key: TZ
+        value: Africa/Accra
+      # Render terminates TLS and forwards plain HTTP to $PORT (10000), which
+      # is where the web image's nginx must listen.
+      - key: HTTP_PORT
+        value: "10000"
+      - key: DISABLE_HTTPS
+        value: "1"
+      - key: ENABLE_HTTP_REDIRECT
+        value: "0"
+      - key: XMPP_DOMAIN
+        value: meet.jitsi
+      - key: XMPP_AUTH_DOMAIN
+        value: auth.meet.jitsi
+      - key: XMPP_MUC_DOMAIN
+        value: muc.meet.jitsi
+      - key: XMPP_INTERNAL_MUC_DOMAIN
+        value: internal-muc.meet.jitsi
+      - key: XMPP_SERVER
+        value: gmnc-jitsi-prosody
+      - key: ENABLE_COLIBRI_WEBSOCKET
+        value: "1"
+      - key: COLIBRI_WEBSOCKET_REGEX
+        value: jvb
+      - key: COLIBRI_WEBSOCKET_PORT
+        value: "9090"
+
+  - type: pserv
+    name: gmnc-jitsi-prosody
+    runtime: image
+    image:
+      url: docker.io/jitsi/prosody:stable
+    region: frankfurt
+    plan: 1c-2g
+    envVars:
+      - fromGroup: gmnc-jitsi-shared
+      - key: TZ
+        value: Africa/Accra
+      - key: AUTH_TYPE
+        value: internal
+      - key: XMPP_DOMAIN
+        value: meet.jitsi
+      - key: XMPP_AUTH_DOMAIN
+        value: auth.meet.jitsi
+      - key: XMPP_MUC_DOMAIN
+        value: muc.meet.jitsi
+      - key: XMPP_INTERNAL_MUC_DOMAIN
+        value: internal-muc.meet.jitsi
+      - key: XMPP_MODULES
+        value: muc_size
+
+  - type: pserv
+    name: gmnc-jitsi-jicofo
+    runtime: image
+    image:
+      url: docker.io/jitsi/jicofo:stable
+    region: frankfurt
+    plan: 1c-2g
+    envVars:
+      - fromGroup: gmnc-jitsi-shared
+      - key: TZ
+        value: Africa/Accra
+      - key: AUTH_TYPE
+        value: internal
+      - key: XMPP_DOMAIN
+        value: meet.jitsi
+      - key: XMPP_AUTH_DOMAIN
+        value: auth.meet.jitsi
+      - key: XMPP_INTERNAL_MUC_DOMAIN
+        value: internal-muc.meet.jitsi
+      - key: XMPP_SERVER
+        value: gmnc-jitsi-prosody
+
+  - type: pserv
+    name: gmnc-jitsi-jvb
+    runtime: image
+    image:
+      url: docker.io/jitsi/jitsi-videobridge:stable
+    region: frankfurt
+    plan: 2c-4g
+    envVars:
+      - fromGroup: gmnc-jitsi-shared
+      - key: TZ
+        value: Africa/Accra
+      - key: XMPP_AUTH_DOMAIN
+        value: auth.meet.jitsi
+      - key: XMPP_INTERNAL_MUC_DOMAIN
+        value: internal-muc.meet.jitsi
+      - key: XMPP_SERVER
+        value: gmnc-jitsi-prosody
+      - key: ENABLE_COLIBRI_WEBSOCKET
+        value: "1"
+      - key: COLIBRI_WEBSOCKET_PORT
+        value: "9090"
+      # Same public hostname as DOMAIN above (the wss:// host clients use).
+      - key: COLIBRI_WEBSOCKET_DOMAIN
+        sync: false
+      - key: JVB_STUN_SERVERS
+        value: meet.jit.si

@@ -1,0 +1,95 @@
+# Self-hosted Jitsi Meet for GetMyNeuroCare telerehab (VPS path).
+# See README.md. Copy .env.example to .env and run ./gen-passwords.sh first.
+
+services:
+  web:
+    image: jitsi/web:stable
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:8000"
+      - "${HTTPS_PORT:-443}:8443"
+    environment:
+      - DOMAIN=${DOMAIN:?set DOMAIN in .env}
+      - TZ=${TZ:-Africa/Accra}
+      - DISABLE_HTTPS=${DISABLE_HTTPS:-0}
+      - ENABLE_HTTP_REDIRECT=${ENABLE_HTTP_REDIRECT:-1}
+      - ENABLE_LETSENCRYPT=${ENABLE_LETSENCRYPT:-0}
+      - LETSENCRYPT_EMAIL=${LETSENCRYPT_EMAIL:-}
+      - XMPP_DOMAIN=${XMPP_DOMAIN:-meet.jitsi}
+      - XMPP_AUTH_DOMAIN=${XMPP_AUTH_DOMAIN:-auth.meet.jitsi}
+      - XMPP_MUC_DOMAIN=${XMPP_MUC_DOMAIN:-muc.meet.jitsi}
+      - XMPP_INTERNAL_MUC_DOMAIN=${XMPP_INTERNAL_MUC_DOMAIN:-internal-muc.meet.jitsi}
+      - XMPP_SERVER=${XMPP_SERVER:-xmpp.meet.jitsi}
+    volumes:
+      - web-config:/config
+      - web-certs:/run/secrets/certs
+    depends_on:
+      - prosody
+
+  prosody:
+    image: jitsi/prosody:stable
+    restart: unless-stopped
+    environment:
+      - AUTH_TYPE=${AUTH_TYPE:-internal}
+      - XMPP_DOMAIN=${XMPP_DOMAIN:-meet.jitsi}
+      - XMPP_AUTH_DOMAIN=${XMPP_AUTH_DOMAIN:-auth.meet.jitsi}
+      - XMPP_GUEST_DOMAIN=${XMPP_GUEST_DOMAIN:-guest.meet.jitsi}
+      - XMPP_MUC_DOMAIN=${XMPP_MUC_DOMAIN:-muc.meet.jitsi}
+      - XMPP_INTERNAL_MUC_DOMAIN=${XMPP_INTERNAL_MUC_DOMAIN:-internal-muc.meet.jitsi}
+      - XMPP_MODULES=${XMPP_MODULES:-}
+      - XMPP_PASSWORD=${XMPP_PASSWORD:?run ./gen-passwords.sh}
+      - XMPP_AUTH_PASSWORD=${XMPP_AUTH_PASSWORD:?run ./gen-passwords.sh}
+      - XMPP_GUEST_PASSWORD=${XMPP_GUEST_PASSWORD:-}
+      - TZ=${TZ:-Africa/Accra}
+    volumes:
+      - prosody-config:/config
+    networks:
+      meet-network:
+        aliases:
+          - ${XMPP_SERVER:-xmpp.meet.jitsi}
+
+  jicofo:
+    image: jitsi/jicofo:stable
+    restart: unless-stopped
+    environment:
+      - AUTH_TYPE=${AUTH_TYPE:-internal}
+      - XMPP_DOMAIN=${XMPP_DOMAIN:-meet.jitsi}
+      - XMPP_AUTH_DOMAIN=${XMPP_AUTH_DOMAIN:-auth.meet.jitsi}
+      - XMPP_INTERNAL_MUC_DOMAIN=${XMPP_INTERNAL_MUC_DOMAIN:-internal-muc.meet.jitsi}
+      - XMPP_SERVER=${XMPP_SERVER:-xmpp.meet.jitsi}
+      - XMPP_PASSWORD=${XMPP_PASSWORD:?run ./gen-passwords.sh}
+      - JICOFO_AUTH_PASSWORD=${JICOFO_AUTH_PASSWORD:?run ./gen-passwords.sh}
+      - TZ=${TZ:-Africa/Accra}
+    volumes:
+      - jicofo-config:/config
+    depends_on:
+      - prosody
+
+  jvb:
+    image: jitsi/jitsi-videobridge:stable
+    restart: unless-stopped
+    ports:
+      - "10000:10000/udp"
+    environment:
+      - DOMAIN=${DOMAIN:?set DOMAIN in .env}
+      - XMPP_AUTH_DOMAIN=${XMPP_AUTH_DOMAIN:-auth.meet.jitsi}
+      - XMPP_INTERNAL_MUC_DOMAIN=${XMPP_INTERNAL_MUC_DOMAIN:-internal-muc.meet.jitsi}
+      - XMPP_SERVER=${XMPP_SERVER:-xmpp.meet.jitsi}
+      - JVB_AUTH_PASSWORD=${JVB_AUTH_PASSWORD:?run ./gen-passwords.sh}
+      - JVB_STUN_SERVERS=${JVB_STUN_SERVERS:-meet.jit.si}
+      - JVB_ENABLE_TURN=${JVB_ENABLE_TURN:-0}
+      - TZ=${TZ:-Africa/Accra}
+    volumes:
+      - jvb-config:/config
+    depends_on:
+      - prosody
+
+networks:
+  meet-network:
+
+volumes:
+  web-config:
+  web-certs:
+  prosody-config:
+  jicofo-config:
+  jvb-config:
