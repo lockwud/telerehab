@@ -39,10 +39,43 @@ Verify: open `https://<DOMAIN>` and start a test meeting, then a second
 browser/device joining it (audio + video both ways). Then set the backend's
 `JITSI_BASE_URL=https://<DOMAIN>` and restart it.
 
-## Option B — Render (experimental — read the limitation first)
+## Option B — Render, one Docker service (the `Dockerfile`)
+
+The repo root `Dockerfile` installs the upstream Debian packages
+(nginx + prosody + jicofo + videobridge) into **one** image and runs them
+under supervisord — so this deploys as a single Render **Web Service** with
+the Docker runtime, instead of the four paid instances the blueprint needs.
+The entrypoint rewires nginx onto Render's `$PORT` and your hostname
+(`RENDER_EXTERNAL_HOSTNAME` is used automatically; set `DOMAIN` yourself if
+you use a custom domain).
+
+Honest limits, same as Option C below: Jitsi's JVMs need real memory — the
+free 512 MB instance will OOM, so use at least a **1 CPU / 2 GB** plan — and
+Render has no public UDP, so media uses the TCP/WebSocket fallback: verify
+with a real two-device call. This image was download-verified package by
+package but not runtime-verified in the environment it was authored in
+(its network to the Debian/Jitsi mirrors was too slow to finish a local
+build); Render's builders are faster — if the first deploy logs show a
+service failing to start, that's the first thing to check.
+
+Deploy:
+
+1. Delete any earlier failed service from this repo.
+2. **New + → Web Service** → this repo → runtime **Docker** (Render finds
+   `./Dockerfile` automatically). Plan: at least 1 CPU / 2 GB.
+3. No env vars are required: the entrypoint derives the hostname from
+   `RENDER_EXTERNAL_HOSTNAME` and listens on `$PORT`. Optionally set
+   `DOMAIN=<your-custom-host>` if you attach a custom domain.
+4. Deploy, open `https://<your-service>.onrender.com`, start a test meeting
+   and join it from a second device (audio + video both ways).
+5. In the backend deployment set
+   `JITSI_BASE_URL=https://<your-service>.onrender.com` and restart.
+
+## Option C — Render Blueprint, four image services (experimental)
 
 `render.yaml` deploys the same four official Jitsi images as Render services
 (web public, prosody/jicofo/videobridge private, sharing generated secrets).
+It needs four always-on paid instances, which is why Option B exists.
 
 **Known limitation:** Render forwards public traffic to a single HTTP port
 per web service and offers **no public UDP**. Jitsi media normally travels
@@ -58,14 +91,7 @@ Also note: Jitsi needs to stay awake. Render's free web services sleep when
 idle — use a paid always-on plan for the web service at minimum, or sessions
 will stall while it wakes.
 
-Deploy — use the **Blueprint** flow, not a plain Web Service:
-
-> ⚠️ Do **not** create this with **New + → Web Service** (Docker runtime):
-> that path makes Render look for a `Dockerfile` in the repo root and fails
-> with `failed to read dockerfile: open Dockerfile: no such file or
-> directory`. This repo has no Dockerfile by design — the blueprint pulls
-> the four official prebuilt Jitsi images (`runtime: image`), so nothing is
-> built. If you already created such a service, delete it first.
+Deploy — via the **Blueprint** flow:
 
 1. In Render: **New + → Blueprint**, select this repo (`lockwud/telerehab`,
    branch `main`). Render reads `render.yaml`, prompts for the env values
