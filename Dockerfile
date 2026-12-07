@@ -21,22 +21,32 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # The hostname is seeded as the internal "meet.jitsi": the public DOMAIN
 # only rewrites nginx's server_name at container start, so all internal
 # XMPP names stay consistent regardless of the deployed host.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends \
+#
+# The download.jitsi.org mirror is slow/flaky from some networks (seen
+# locally: apt retrying a 40 MB package), so every apt call gets generous
+# timeouts and retries, and the install is split into two layers so a
+# failure in the Jitsi set does not redo the base packages.
+ENV APT_OPTS="-o Acquire::Retries=5 -o Acquire::http::Timeout=120 -o Acquire::https::Timeout=120"
+
+RUN apt-get $APT_OPTS update \
+ && apt-get $APT_OPTS install -y --no-install-recommends \
       ca-certificates curl gnupg supervisor python3 procps tzdata \
- && curl -fsSL https://prosody.im/files/prosody-debian-packages.key \
+      nginx-full lua5.4 \
+ && curl -fsSL --retry 5 https://prosody.im/files/prosody-debian-packages.key \
       -o /usr/share/keyrings/prosody-debian-packages.key \
  && echo "deb [signed-by=/usr/share/keyrings/prosody-debian-packages.key] https://packages.prosody.im/debian bookworm main" \
       > /etc/apt/sources.list.d/prosody.list \
- && curl -fsSL https://download.jitsi.org/jitsi-key.gpg.key \
+ && curl -fsSL --retry 5 https://download.jitsi.org/jitsi-key.gpg.key \
       | gpg --dearmor -o /usr/share/keyrings/jitsi-keyring.gpg \
  && echo "deb [signed-by=/usr/share/keyrings/jitsi-keyring.gpg] https://download.jitsi.org stable/" \
       > /etc/apt/sources.list.d/jitsi-stable.list \
  && printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d \
  && chmod +x /usr/sbin/policy-rc.d \
- && echo "jitsi-meet jitsi-meet/hostname string meet.jitsi" | debconf-set-selections \
- && apt-get update \
- && apt-get install -y --no-install-recommends jitsi-meet \
+ && echo "127.0.0.1 meet.jitsi" >> /etc/hosts \
+ && echo "jitsi-meet jitsi-meet/hostname string meet.jitsi" | debconf-set-selections
+
+RUN apt-get $APT_OPTS update \
+ && apt-get $APT_OPTS install -y --no-install-recommends jitsi-meet \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/*
 
